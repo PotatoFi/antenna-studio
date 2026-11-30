@@ -1165,6 +1165,9 @@ function initializeEventListeners() {
     });
   }
 
+  const autoAlignBtn = document.getElementById("auto-align-planes");
+  if (autoAlignBtn) autoAlignBtn.addEventListener("click", autoAlignPlanes);
+
   // 3D controls
   document
     .getElementById("show-ground-plane")
@@ -1522,6 +1525,179 @@ function remapAngles(data, scale, offset) {
   return remapped;
 }
 
+// Linearly interpolated gain at `angle`, wrapping around 360. Data is sorted
+// by angle (remapAngles keeps that invariant).
+function gainAtAngle(data, angle) {
+  if (!data || data.length === 0) return null;
+  if (data.length === 1) return data[0].gain;
+  const a = ((angle % 360) + 360) % 360;
+  for (let i = 0; i < data.length; i++) {
+    const p0 = data[i];
+    const p1 = data[(i + 1) % data.length];
+    const a0 = p0.angle;
+    let a1 = p1.angle;
+    if (i === data.length - 1) a1 += 360;
+    let t = a;
+    if (t < a0) t += 360;
+    if (t >= a0 && t <= a1) {
+      return a1 === a0 ? p0.gain : p0.gain + ((t - a0) / (a1 - a0)) * (p1.gain - p0.gain);
+    }
+  }
+  return data[0].gain;
+}
+
+// Where the principal planes cross, they sample the same direction and should
+// agree. Each entry: [label, planeA, angleA, planeB, angleB] (angles per
+// PLANE_BASES parameterization).
+const PLANE_INTERSECTIONS = [
+  ["+X", "azimuth", 0, "elevationXZ", 90],
+  ["-X", "azimuth", 180, "elevationXZ", 270],
+  ["+Y", "azimuth", 90, "elevationYZ", 90],
+  ["-Y", "azimuth", 270, "elevationYZ", 270],
+  ["+Z", "elevationXZ", 0, "elevationYZ", 0],
+  ["-Z", "elevationXZ", 180, "elevationYZ", 180],
+];
+
+const PLANE_SHORT_NAMES = { azimuth: "Az", elevationXZ: "XZ", elevationYZ: "YZ" };
+
+// Debug aid: print the gain mismatch at each plane intersection for the active
+// element, so rotate/mirror/swap/reorient combos can be compared. Lower total
+// is a better fit.
+function logPlaneDeltas(action) {
+  const { rows, total } = computePlaneDeltas(getAntennaData());
+  if (rows.length === 0) return;
+  console.log(
+    `[Plane deltas] ${action}\n  ${rows.join("\n  ")}\n  Total |Δ| = ${total.toFixed(2)} dB`
+  );
+}
+
+// Intersection mismatches for any object holding the three plane arrays.
+// `count` is how many intersections had data on both sides.
+function computePlaneDeltas(planes) {
+  const rows = [];
+  let total = 0;
+  for (const [label, keyA, angA, keyB, angB] of PLANE_INTERSECTIONS) {
+    const gA = gainAtAngle(planes[keyA], angA);
+    const gB = gainAtAngle(planes[keyB], angB);
+    if (gA === null || gB === null) continue;
+    const delta = gA - gB;
+    total += Math.abs(delta);
+    rows.push(
+      `${label.padEnd(3)} ${PLANE_SHORT_NAMES[keyA]}@${angA}°=${gA.toFixed(2)}  ` +
+        `${PLANE_SHORT_NAMES[keyB]}@${angB}°=${gB.toFixed(2)}  Δ=${delta.toFixed(2)} dB`
+    );
+  }
+  return { rows, total, count: rows.length };
+}
+
+// The 8 angle maps a plane's own controls can reach (4 rotations, each with or
+// without a mirror), as remapAngles(scale, offset) pairs. Identity first.
+const PLANE_TRANSFORMS = [];
+for (const scale of [1, -1]) {
+  for (const offset of [0, 90, 180, 270]) PLANE_TRANSFORMS.push({ scale, offset });
+}
+
+function describeTransform({ scale, offset }) {
+  const parts = [];
+  if (scale === -1) parts.push("mirror (angle → −angle)");
+  if (offset !== 0) parts.push(`rotate +${offset}°`);
+  return parts.length ? parts.join(", then ") : "unchanged";
+}
+
+// All orderings of the three plane keys, identity first.
+function planePermutations() {
+  const keys = Object.keys(PLANE_BASES);
+  const out = [];
+  const permute = (rest, acc) => {
+    if (rest.length === 0) return out.push(acc);
+    rest.forEach((k, i) => permute([...rest.slice(0, i), ...rest.slice(i + 1)], [...acc, k]));
+  };
+  permute(keys, []);
+  return out;
+}
+
+// Try every swap/rotate/mirror combination of the active element's planes
+// (6 permutations x 8^3 transforms) and apply the one with the lowest total
+// intersection delta. Ties go to the combo with the fewest changes. Images and
+// traces follow their patterns across swaps, as with the Swap buttons.
+function autoAlignPlanes() {
+  const ad = getAntennaData();
+  const keys = Object.keys(PLANE_BASES);
+  const filled = keys.filter((k) => ad[k] && ad[k].length > 0);
+  if (filled.length < 2) {
+    alert("Auto-align needs patterns in at least two planes.");
+    return;
+  }
+
+  const before = computePlaneDeltas(ad).total;
+  let best = null;
+  let tried = 0;
+
+  for (const perm of planePermutations()) {
+    // perm[i] is the source key that lands in target keys[i]
+    const permChanges = perm.filter((src, i) => src !== keys[i]).length > 0 ? 1 : 0;
+    for (const t0 of PLANE_TRANSFORMS) {
+      for (const t1 of PLANE_TRANSFORMS) {
+        for (const t2 of PLANE_TRANSFORMS) {
+          const transforms = [t0, t1, t2];
+          const candidate = {};
+          keys.forEach((target, i) => {
+            const t = transforms[i];
+            candidate[target] = remapAngles(ad[perm[i]], t.scale, t.offset);
+          });
+          const { total, count } = computePlaneDeltas(candidate);
+          tried++;
+          const changes =
+            permChanges +
+            transforms.filter((t, i) => ad[perm[i]].length > 0 && (t.scale !== 1 || t.offset !== 0))
+              .length;
+          // Prefer more compared intersections, then lower total, then fewer changes
+          if (
+            !best ||
+            count > best.count ||
+            (count === best.count &&
+              (total < best.total - 1e-9 ||
+                (Math.abs(total - best.total) <= 1e-9 && changes < best.changes)))
+          ) {
+            best = { perm, transforms, candidate, total, count, changes };
+          }
+        }
+      }
+    }
+  }
+
+  // Apply: patterns, then images/traces follow the permutation
+  const oldImages = { ...ad.images };
+  const oldTraces = { ...ad.traces };
+  const pv = getPlaneVisibility();
+  keys.forEach((target, i) => {
+    const src = best.perm[i];
+    ad[target] = best.candidate[target];
+    for (const [map, old] of [
+      [ad.images, oldImages],
+      [ad.traces, oldTraces],
+    ]) {
+      if (old[src]) map[target] = old[src];
+      else delete map[target];
+    }
+    if (ad[target].length > 0) pv[target] = true;
+    const checkbox = document.getElementById(`show-${dataKeyToPlane(target)}`);
+    if (checkbox) checkbox.checked = pv[target];
+  });
+  redrawAll();
+
+  const steps = keys.map((target, i) => {
+    const src = best.perm[i];
+    const from = src === target ? "" : ` ← from ${PLANE_SHORT_NAMES[src]}`;
+    return `${PLANE_SHORT_NAMES[target]}${from}: ${describeTransform(best.transforms[i])}`;
+  });
+  console.log(
+    `[Auto-align] Tried ${tried} combos. Total |Δ| ${before.toFixed(2)} → ${best.total.toFixed(2)} dB\n  ` +
+      steps.join("\n  ")
+  );
+  logPlaneDeltas("Auto-align result");
+}
+
 // Rotate a pattern by 90 degrees
 function rotatePattern(plane, direction, degrees = 90) {
   const dataKey = planeToDataKey(plane);
@@ -1533,6 +1709,7 @@ function rotatePattern(plane, direction, degrees = 90) {
   ad[dataKey] = remapAngles(data, 1, rotationAmount);
 
   redrawAll();
+  logPlaneDeltas(`Rotate ${PLANE_SHORT_NAMES[dataKey]} ${rotationAmount > 0 ? "+" : ""}${rotationAmount}°`);
 }
 
 // Flip a pattern around an axis (mirror it)
@@ -1548,6 +1725,7 @@ function flipPattern(plane, axis) {
 
   ad[dataKey] = remapAngles(data, -1, axis === "first" ? 0 : 180);
   redrawAll();
+  logPlaneDeltas(`Mirror ${PLANE_SHORT_NAMES[dataKey]} (${axis} axis)`);
 }
 
 // Swap two patterns between planes
@@ -1581,6 +1759,7 @@ function swapPatterns(plane1, plane2) {
 
   // Redraw
   redrawAll();
+  logPlaneDeltas(`Swap ${PLANE_SHORT_NAMES[dataKey1]} <-> ${PLANE_SHORT_NAMES[dataKey2]}`);
 }
 
 // Delete a pattern from a plane
@@ -1706,6 +1885,7 @@ function reorientPatterns(fromKey, toKey, allRadios) {
     if (checkbox) checkbox.checked = pv[key];
   }
   redrawAll();
+  logPlaneDeltas(`Reorient ${fromKey} -> ${toKey}`);
 }
 
 // Reorient one element in place. `pv` is its radio's planeVisibility.

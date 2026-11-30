@@ -282,6 +282,10 @@ body {
     margin: 0;
 }
 
+.auto-align-row {
+    margin-top: 8px;
+}
+
 .pane-content > h3,
 .edit-pane-header > h3 {
     margin: 0;
