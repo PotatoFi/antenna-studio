@@ -2501,14 +2501,15 @@ function getOrbitCamera(width, height) {
 }
 
 // The camera that shows a plane exactly as the tracer does: its rotation is
-// the plane's chartModelProjector(), and its center and scale are where the
-// tracer currently draws one AP model unit.
+// the plane's chartModelProjector() turned to the tracer's AP orientation,
+// and its center and scale are where the tracer currently draws one AP model
+// unit.
 function getTracerCamera(dataKey) {
   const project = chartModelProjector(dataKey, 0, 0, 1);
   const tracerView = getTracerView();
   return {
     local: matrixFromLinear((x, y, z) => {
-      const p = project(x, y, z);
+      const p = tracerView.orient(project(x, y, z));
       return [p.x, p.y, p.z];
     }),
     centerX: tracerView.centerX,

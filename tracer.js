@@ -36,8 +36,7 @@
   const yPositionSlider = document.getElementById("tracer-y-position");
   const scaleSlider = document.getElementById("tracer-scale");
   const widthSlider = document.getElementById("tracer-width");
-  const flipHBtn = document.getElementById("tracer-flip-h");
-  const flipVBtn = document.getElementById("tracer-flip-v");
+  const fromBackBtn = document.getElementById("tracer-ap-from-back");
   const rotateCCWBtn = document.getElementById("tracer-rotate-ccw");
   const rotateCWBtn = document.getElementById("tracer-rotate-cw");
   const innerCircleSizeSlider = document.getElementById("tracer-inner-circle");
@@ -65,12 +64,12 @@
   let imageFileName = null;
   let imageScale = 1;
   let imageWidth = 1;
-  // Display-only orientation about the image's own center; the image file is
-  // untouched. The image is rotated (degrees clockwise, multiple of 90), then
-  // flipped along the screen's axes.
-  let imageRotation = 0;
-  let imageFlipH = false;
-  let imageFlipV = false;
+  // How the AP preview is turned on screen to match the image (see
+  // apViewPoint()): viewed from the back (mirrored about the vertical axis),
+  // then rotated clockwise by apRotation degrees (multiple of 90). The image
+  // and trace points stay put; Apply maps angles back to the front view.
+  let apRotation = 0;
+  let apFromBack = false;
   let center = { x: CANVAS_SIZE / 2, y: CANVAS_SIZE / 2 };
   let canvasWidth = CANVAS_SIZE;
   let canvasHeight = CANVAS_SIZE;
@@ -142,13 +141,16 @@
     panY = 0;
   }
 
-  // Where the tracer draws one AP model unit, for app.js's camera transition
+  // Where and how the tracer draws one AP model unit, for app.js's camera
+  // transition. `orient` turns a front-view chart point into the AP's
+  // on-screen orientation.
   function getTracerView() {
     const k = chartScale * zoomLevel;
     return {
       centerX: displayCenterX + panX + (center.x - CANVAS_SIZE / 2) * k,
       centerY: displayCenterY + panY + (center.y - CANVAS_SIZE / 2) * k,
       scale: AP_PREVIEW_SCALE * k,
+      orient: apViewPoint,
     };
   }
 
@@ -471,8 +473,6 @@
       ctx.scale(imageWidth, 1);
       ctx.translate(imageX - center.x, imageY - center.y);
       ctx.scale(imageScale, imageScale);
-      ctx.scale(imageFlipH ? -1 : 1, imageFlipV ? -1 : 1);
-      ctx.rotate((imageRotation * Math.PI) / 180);
       ctx.drawImage(image, -image.width / 2, -image.height / 2);
       ctx.restore();
     }
@@ -481,17 +481,18 @@
   // Draw a stored plane image (element.images) for the studio's 3D view
   // (app.js), in trace coordinates: tracer canvas units with the origin at the
   // crosshair. Placed as drawImage() places it, clipped to the tracer's max
-  // trace radius.
+  // trace radius. The AP orientation is undone first, so the image sits in
+  // the AP's front view, as Apply maps the trace.
   function drawTraceImage(ctx, layer, image) {
     ctx.save();
+    if (layer.apFromBack) ctx.scale(-1, 1);
+    ctx.rotate((-(layer.apRotation || 0) * Math.PI) / 180);
     ctx.beginPath();
     ctx.arc(0, 0, layer.outerCircleRadius * MAX_RADIUS_MULTIPLIER, 0, 2 * Math.PI);
     ctx.clip();
     ctx.scale(layer.imageWidth / 100, 1);
     ctx.translate(layer.imageX - center.x, layer.imageY - center.y);
     ctx.scale(layer.imageScale / 100, layer.imageScale / 100);
-    ctx.scale(layer.imageFlipH ? -1 : 1, layer.imageFlipV ? -1 : 1);
-    ctx.rotate(((layer.imageRotation || 0) * Math.PI) / 180);
     ctx.drawImage(image, -image.width / 2, -image.height / 2);
     ctx.restore();
   }
@@ -669,17 +670,40 @@
   const AP_PREVIEW_SCALE = 500;
   function drawAPPreview() {
     if (!targetPlane) return;
-    ctx.save();
-    drawAPModel(
-      ctx,
-      chartModelProjector(
-        planeToDataKey(targetPlane),
-        center.x,
-        center.y,
-        AP_PREVIEW_SCALE,
-      ),
+    const project = chartModelProjector(
+      planeToDataKey(targetPlane),
+      0,
+      0,
+      AP_PREVIEW_SCALE,
     );
+    ctx.save();
+    drawAPModel(ctx, (x, y, z) => {
+      const p = apViewPoint(project(x, y, z));
+      return { x: center.x + p.x, y: center.y + p.y, z: p.z };
+    });
     ctx.restore();
+  }
+
+  // Turn a front-view chart point ({x, y} relative to the crosshair, screen
+  // axes; z toward the viewer) into the AP's on-screen orientation. Viewing
+  // from the back is a 180° turn about the screen's vertical axis, so depth
+  // flips too; then the view rotates clockwise by apRotation.
+  function apViewPoint({ x, y, z }) {
+    if (apFromBack) {
+      x = -x;
+      z = -z;
+    }
+    const a = (apRotation * Math.PI) / 180;
+    const cos = Math.round(Math.cos(a)),
+      sin = Math.round(Math.sin(a));
+    return { x: x * cos - y * sin, y: x * sin + y * cos, z };
+  }
+
+  // Tracer angle (0° at the top, clockwise, as seen on screen) to the same
+  // direction in the AP's upright front view
+  function apFrontAngle(angle) {
+    const a = apFromBack ? apRotation - angle : angle - apRotation;
+    return ((a % 360) + 360) % 360;
   }
 
   imageUpload.addEventListener("change", (e) => {
@@ -1052,8 +1076,8 @@
     true,
   );
 
-  // Convert the traced points to gain values, in tracer angles (0° at the top
-  // of the image, increasing clockwise). Gain is linear in radius between the
+  // Convert the traced points to gain values, in clockwise angles (0° at the
+  // top) of the AP's upright front view: the AP orientation is undone. Gain is linear in radius between the
   // inner and outer reference circles, extrapolated outside them, and blended
   // toward the projected center gain inside the inner circle.
   function computeTrace() {
@@ -1063,8 +1087,8 @@
       outerRadius = circles[1].radius;
     const slope = (outerGain - innerGain) / (outerRadius - innerRadius);
     const centerGain = innerGain - slope * innerRadius;
-    return points.map((point, index) => {
-      const angle = index * angleInterval;
+    const trace = points.map((point, index) => {
+      const angle = apFrontAngle(index * angleInterval);
       const radius = Math.hypot(point.x - center.x, point.y - center.y);
       let gain;
       if (radius <= innerRadius) {
@@ -1074,6 +1098,7 @@
       }
       return { angle, gain };
     });
+    return trace.sort((a, b) => a.angle - b.angle);
   }
 
   // Keep the image layer on the element, leaving the pattern and the stored
@@ -1103,8 +1128,8 @@
 
   removeImageBtn.addEventListener("click", () => setImage(null));
 
-  // Clipboard export is kept for use outside the studio, so it keeps the
-  // tracer's raw clockwise angles.
+  // Clipboard export is kept for use outside the studio, so it keeps
+  // clockwise angles (still in the AP's front view).
   copyCSVBtn.addEventListener("click", () => {
     let csv = "Angle (degrees)\tGain (dBi)\n";
     computeTrace().forEach(({ angle, gain }) => {
@@ -1126,22 +1151,16 @@
   yPositionSlider.addEventListener("input", updateImagePosition);
   scaleSlider.addEventListener("input", updateImageScale);
   widthSlider.addEventListener("input", updateImageWidth);
-  // Rotation is applied before the flips, so with one flip on, the stored
-  // rotation turns the opposite way on screen; compensate so the buttons
-  // always match their arrows.
-  function rotateImage(degreesCW) {
-    const sign = imageFlipH !== imageFlipV ? -1 : 1;
-    imageRotation = (imageRotation + sign * degreesCW + 360) % 360;
+  // The rotation is applied on screen after the back view, so the buttons
+  // always turn the AP the way their arrows show.
+  function rotateAP(degreesCW) {
+    apRotation = (apRotation + degreesCW + 360) % 360;
     draw();
   }
-  rotateCCWBtn.addEventListener("click", () => rotateImage(-90));
-  rotateCWBtn.addEventListener("click", () => rotateImage(90));
-  flipHBtn.addEventListener("click", () => {
-    setImageFlip(!imageFlipH, imageFlipV);
-    draw();
-  });
-  flipVBtn.addEventListener("click", () => {
-    setImageFlip(imageFlipH, !imageFlipV);
+  rotateCCWBtn.addEventListener("click", () => rotateAP(-90));
+  rotateCWBtn.addEventListener("click", () => rotateAP(90));
+  fromBackBtn.addEventListener("click", () => {
+    setAPFromBack(!apFromBack);
     draw();
   });
   innerCircleSizeSlider.addEventListener("input", updateInnerCircleSize);
@@ -1184,11 +1203,9 @@
     widthValue.value = widthSlider.value;
     draw();
   }
-  function setImageFlip(flipH, flipV) {
-    imageFlipH = flipH;
-    imageFlipV = flipV;
-    flipHBtn.classList.toggle("blue", flipH);
-    flipVBtn.classList.toggle("blue", flipV);
+  function setAPFromBack(fromBack) {
+    apFromBack = fromBack;
+    fromBackBtn.classList.toggle("blue", fromBack);
   }
   function updateInnerCircleSize() {
     circles[0].radius = parseInt(innerCircleSizeSlider.value);
@@ -1249,9 +1266,8 @@
     imageY: CANVAS_SIZE / 2,
     imageScale: 100,
     imageWidth: 100,
-    imageRotation: 0,
-    imageFlipH: false,
-    imageFlipV: false,
+    apRotation: 0,
+    apFromBack: false,
     innerCircleRadius: 250,
     outerCircleRadius: 500,
     innerGain: -5,
@@ -1271,9 +1287,8 @@
       imageY,
       imageScale: parseInt(scaleSlider.value),
       imageWidth: parseInt(widthSlider.value),
-      imageRotation,
-      imageFlipH,
-      imageFlipV,
+      apRotation,
+      apFromBack,
       innerCircleRadius: circles[0].radius,
       outerCircleRadius: circles[1].radius,
       innerGain: parseFloat(innerGainInput.value),
@@ -1322,8 +1337,8 @@
     widthValue.value = state.imageWidth;
     imageWidth = state.imageWidth / 100;
 
-    imageRotation = state.imageRotation;
-    setImageFlip(state.imageFlipH, state.imageFlipV);
+    apRotation = state.apRotation;
+    setAPFromBack(state.apFromBack);
 
     setImage(state.imageBlob, state.imageFileName);
   }
