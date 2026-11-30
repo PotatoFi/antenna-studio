@@ -1157,7 +1157,8 @@ function initializeEventListeners() {
       const from = reorientFrom.value;
       const to = reorientTo.value;
       if (!from || !to) return;
-      reorientElement(from, to);
+      const allRadios = document.getElementById("reorient-all-radios");
+      reorientPatterns(from, to, allRadios && allRadios.checked);
       // Clear the selection so a second reorientation is a deliberate act
       // rather than a stale From axis.
       resetReorientControls();
@@ -1688,9 +1689,27 @@ function planeKeyForAxes(a1, a2) {
   return null;
 }
 
-// Rewrite all three plane arrays of the active element so its pattern points
-// from `fromKey` to `toKey` (both keys of AXIS_DIRECTIONS).
-function reorientElement(fromKey, toKey) {
+// Rewrite all three plane arrays so the pattern points from `fromKey` to
+// `toKey` (both keys of AXIS_DIRECTIONS). With `allRadios`, every element of
+// every radio is reoriented; otherwise only the active element.
+function reorientPatterns(fromKey, toKey, allRadios) {
+  const targets = allRadios
+    ? radios.flatMap((radio) => radio.elements.map((element) => ({ radio, element })))
+    : [{ radio: getActiveRadio(), element: getAntennaData() }];
+  for (const { radio, element } of targets) {
+    reorientElement(element, radio.planeVisibility, fromKey, toKey);
+  }
+  // Sync the View menu's plane checkboxes with the active radio.
+  const pv = getPlaneVisibility();
+  for (const key of Object.keys(PLANE_BASES)) {
+    const checkbox = document.getElementById(`show-${dataKeyToPlane(key)}`);
+    if (checkbox) checkbox.checked = pv[key];
+  }
+  redrawAll();
+}
+
+// Reorient one element in place. `pv` is its radio's planeVisibility.
+function reorientElement(ad, pv, fromKey, toKey) {
   const from = AXIS_DIRECTIONS[fromKey];
   const to = AXIS_DIRECTIONS[toKey];
   if (!from || !to) return;
@@ -1708,7 +1727,6 @@ function reorientElement(fromKey, toKey) {
     [R[0][2], R[1][2], R[2][2]],
   ];
 
-  const ad = getAntennaData();
   // Read every source array before writing anything: the planes get shuffled,
   // so assigning in place would clobber a source another target still needs.
   const sources = {
@@ -1752,15 +1770,9 @@ function reorientElement(fromKey, toKey) {
   // Reveal any plane that now holds data, but never hide one: planeVisibility
   // is radio-level and shared by every element of the radio, so clearing a flag
   // would affect this element's siblings.
-  const pv = getPlaneVisibility();
   for (const key of Object.keys(results)) {
-    if (results[key].length === 0) continue;
-    pv[key] = true;
-    const checkbox = document.getElementById(`show-${dataKeyToPlane(key)}`);
-    if (checkbox) checkbox.checked = true;
+    if (results[key].length > 0) pv[key] = true;
   }
-
-  redrawAll();
 }
 
 // Human labels for the reorient dropdowns, in menu order.
@@ -1816,6 +1828,8 @@ function updateReorientApplyState() {
 function resetReorientControls() {
   const fromSelect = document.getElementById("reorient-from");
   if (fromSelect) fromSelect.value = "";
+  const allRadios = document.getElementById("reorient-all-radios");
+  if (allRadios) allRadios.checked = false;
   rebuildReorientToOptions("");
   updateReorientApplyState();
 }
