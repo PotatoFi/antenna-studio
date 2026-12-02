@@ -37,6 +37,7 @@
   const scaleSlider = document.getElementById("tracer-scale");
   const widthSlider = document.getElementById("tracer-width");
   const fromBackBtn = document.getElementById("tracer-ap-from-back");
+  const flipVerticalBtn = document.getElementById("tracer-ap-flip-vertical");
   const rotateCCWBtn = document.getElementById("tracer-rotate-ccw");
   const rotateCWBtn = document.getElementById("tracer-rotate-cw");
   const innerCircleSizeSlider = document.getElementById("tracer-inner-circle");
@@ -1163,6 +1164,14 @@
     setAPFromBack(!apFromBack);
     draw();
   });
+  // Flip upside down on screen: a 180° turn about the screen's horizontal
+  // axis after the current view. With the view R(rot) after the back mirror
+  // B, and flip = R(180)·B, that is a toggled back view and rotation 180 - rot.
+  flipVerticalBtn.addEventListener("click", () => {
+    setAPFromBack(!apFromBack);
+    apRotation = (((180 - apRotation) % 360) + 360) % 360;
+    draw();
+  });
   innerCircleSizeSlider.addEventListener("input", updateInnerCircleSize);
   outerCircleSizeSlider.addEventListener("input", updateOuterCircleSize);
   xPositionValue.addEventListener("input", updateImagePosition);
@@ -1423,6 +1432,55 @@
     .getElementById("tracer-close")
     .addEventListener("click", closeTracer);
 
+  // Keep a plane's image layer and trace attached to its pattern when the
+  // pattern is remapped by angle -> scale * angle + offset (scale +/-1, offset
+  // a multiple of 90), as app.js's rotate/mirror/auto-align/reorient do.
+  // Re-applying the trace then reproduces the remapped pattern.
+  //
+  // An image layer's orientation maps a tracer angle t to the studio pattern
+  // angle f(t) = s*t + o (from 360 - apFrontAngle(t)), with s = +1 and
+  // o = -apRotation viewed from the back, else s = -1 and o = apRotation.
+  // The new orientation is the remap composed after f. The image and trace
+  // points stay put, since the trace lives in the image's space.
+  //
+  // A trace with no image layer has the identity orientation, so its points
+  // are moved instead: the point at tracer angle t goes to scale*t - offset.
+  function transformTraceLayers(element, dataKey, scale, offset) {
+    const mod360 = (a) => ((Math.round(a) % 360) + 360) % 360;
+    const layer = element.images && element.images[dataKey];
+    if (layer) {
+      const r = layer.apRotation || 0;
+      const s = layer.apFromBack ? 1 : -1;
+      const o = layer.apFromBack ? -r : r;
+      const fromBack = scale * s === 1;
+      const o2 = scale * o + offset;
+      layer.apFromBack = fromBack;
+      layer.apRotation = mod360(fromBack ? -o2 : o2);
+      return;
+    }
+
+    const trace = element.traces && element.traces[dataKey];
+    if (!trace || !trace.points || trace.points.length === 0) return;
+    const interval = trace.angleInterval || DEFAULT_TRACE.angleInterval;
+    const count = trace.points.length;
+    const c = CANVAS_SIZE / 2;
+    const newIndex = (i) =>
+      Math.round(mod360(scale * i * interval - offset) / interval) % count;
+    const points = new Array(count);
+    trace.points.forEach((p, i) => {
+      const j = newIndex(i);
+      const radius = Math.hypot(p.x - c, p.y - c);
+      const angle = (j * interval * Math.PI) / 180;
+      points[j] = {
+        x: c + Math.sin(angle) * radius,
+        y: c - Math.cos(angle) * radius,
+      };
+    });
+    trace.points = points;
+    trace.controlledPointIndices = (trace.controlledPointIndices || []).map(newIndex);
+    trace.breakPointIndices = (trace.breakPointIndices || []).map(newIndex);
+  }
+
   setImageState(null);
   setTraceState(null);
 
@@ -1432,4 +1490,5 @@
   window.renderTracer = renderTracer;
   window.layoutTracer = layoutTracer;
   window.getTracerView = getTracerView;
+  window.transformTraceLayers = transformTraceLayers;
 })();

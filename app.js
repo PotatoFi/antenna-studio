@@ -1680,6 +1680,8 @@ function autoAlignPlanes() {
       if (old[src]) map[target] = old[src];
       else delete map[target];
     }
+    const t = best.transforms[i];
+    transformTraceLayers(ad, target, t.scale, t.offset);
     if (ad[target].length > 0) pv[target] = true;
     const checkbox = document.getElementById(`show-${dataKeyToPlane(target)}`);
     if (checkbox) checkbox.checked = pv[target];
@@ -1707,6 +1709,7 @@ function rotatePattern(plane, direction, degrees = 90) {
 
   const rotationAmount = direction === "cw" ? degrees : -degrees;
   ad[dataKey] = remapAngles(data, 1, rotationAmount);
+  transformTraceLayers(ad, dataKey, 1, rotationAmount);
 
   redrawAll();
   logPlaneDeltas(`Rotate ${PLANE_SHORT_NAMES[dataKey]} ${rotationAmount > 0 ? "+" : ""}${rotationAmount}°`);
@@ -1723,7 +1726,9 @@ function flipPattern(plane, axis) {
   const data = ad[dataKey];
   if (!data || data.length === 0) return;
 
-  ad[dataKey] = remapAngles(data, -1, axis === "first" ? 0 : 180);
+  const offset = axis === "first" ? 0 : 180;
+  ad[dataKey] = remapAngles(data, -1, offset);
+  transformTraceLayers(ad, dataKey, -1, offset);
   redrawAll();
   logPlaneDeltas(`Mirror ${PLANE_SHORT_NAMES[dataKey]} (${axis} axis)`);
 }
@@ -1915,6 +1920,11 @@ function reorientElement(ad, pv, fromKey, toKey) {
     elevationYZ: ad.elevationYZ,
   };
 
+  // Images and traces follow their patterns to the new planes, as with Swap.
+  const oldImages = { ...ad.images };
+  const oldTraces = { ...ad.traces };
+  const layerMoves = {};
+
   const results = {};
   for (const targetKey of Object.keys(PLANE_BASES)) {
     const target = PLANE_BASES[targetKey];
@@ -1941,10 +1951,23 @@ function reorientElement(ad, pv, fromKey, toKey) {
     const sign = c1 * s2 - c2 * s1;
 
     results[targetKey] = remapAngles(sources[sourceKey], sign, -sign * offsetDeg);
+    layerMoves[targetKey] = { sourceKey, scale: sign, offset: -sign * offsetDeg };
   }
 
   for (const key of Object.keys(results)) {
     ad[key] = results[key];
+  }
+
+  for (const targetKey of Object.keys(PLANE_BASES)) {
+    const move = layerMoves[targetKey];
+    for (const [map, old] of [
+      [ad.images, oldImages],
+      [ad.traces, oldTraces],
+    ]) {
+      if (move && old[move.sourceKey]) map[targetKey] = old[move.sourceKey];
+      else delete map[targetKey];
+    }
+    if (move) transformTraceLayers(ad, targetKey, move.scale, move.offset);
   }
 
   // Reveal any plane that now holds data, but never hide one: planeVisibility
