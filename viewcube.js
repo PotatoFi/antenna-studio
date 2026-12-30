@@ -1,4 +1,4 @@
-// The viewcube: a small cube in the lower left that turns with the orbit
+// The viewcube: a small cube in the canvas's lower right that turns with the orbit
 // camera. Clicking a face looks at the scene from that side; dragging the cube
 // orbits. Keys 1-6 go to a face and H or 0 to the home view; while looking straight at a face, Q and E
 // turn the whole picture a quarter turn.

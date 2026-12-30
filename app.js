@@ -943,6 +943,18 @@ function initializeEventListeners() {
     toggleDropdown("orientation-menu", "orientation-btn");
   });
 
+  document.getElementById("save-btn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleDropdown("save-menu", "save-btn");
+  });
+
+  // Picking a save or export option closes its menu
+  document
+    .getElementById("save-menu")
+    .addEventListener("click", (e) => {
+      if (e.target.closest(".menu-item")) closeAllDropdowns();
+    });
+
   // Close dropdowns when clicking outside
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".dropdown-button")) {

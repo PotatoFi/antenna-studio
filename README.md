@@ -34,7 +34,7 @@ An .antstudio file is a ZIP archive. Rename it to .zip and unzip it to get `proj
 
 ### Saving
 
-Click the **Save** button to download the current project as an .antstudio file. If you try to leave or reload the page with unsaved changes, the browser will warn you.
+Click the **Save** (floppy disk) button and choose **Save as Antenna Studio file...** to download the current project as an .antstudio file. If you try to leave or reload the page with unsaved changes, the browser will warn you.
 
 ### Opening
 
@@ -42,7 +42,7 @@ Click the **Open** button, or drag and drop an .antstudio project or an Antenna 
 
 ### CSV Export
 
-Click the **Export CSV** button to download the patterns and AP/antenna attributes (name, formfactor, mounting type) as a .CSV. The CSV doesn't include traced images, orientation, or view settings. CSVs can be opened again with the **Open** button.
+Click the **Save** (floppy disk) button and choose **Export .CSV file...** to download the patterns and AP/antenna attributes (name, formfactor, mounting type) as a .CSV. The CSV doesn't include traced images, orientation, or view settings. CSVs can be opened again with the **Open** button.
 
 ## Edit Pane
 
