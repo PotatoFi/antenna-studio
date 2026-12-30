@@ -11,7 +11,7 @@ Pure vanilla HTML, CSS, and JavaScript — no frameworks or build tools. Six fil
 * `styles.css` — all styling
 * `app.js` — all studio logic (~3000 lines)
 * `tracer.js` — the pattern tracer, trace mode of the studio canvas (see below), self-contained in an IIFE
-* `viewcube.js` — the viewcube (lower left, above all other UI): turns with the orbit camera, click a face to view from that side, drag to orbit (1.5x the main canvas's drag speed). Face names are in user coordinates (Front = −X, Right = −Y, Top = +Z). World X/Y/Z are drawn along three of its edges. Keys 1–6 go to Top, Bottom, Left, Right, Front, Back; H or 0 turns to the home view (isometric from −X, −Y, +Z); while looking straight at a face, Q/E turn the picture 90° (`view3D.screenRoll`, kept while orbiting; reset by H, face clicks and number keys). Hidden in trace mode
+* `viewcube.js` — the viewcube (lower right of the canvas area, left of an open right pane; above all other UI): turns with the orbit camera, click a face to view from that side, drag to orbit (1.5x the main canvas's drag speed). Face names are in user coordinates (Front = −X, Right = −Y, Top = +Z). World X/Y/Z are drawn along three of its edges. Keys 1–6 go to Top, Bottom, Left, Right, Front, Back; H or 0 turns to the home view (isometric from −X, −Y, +Z); while looking straight at a face, Q/E turn the picture 90° (`view3D.screenRoll`, kept while orbiting; reset by H, face clicks and number keys). Hidden in trace mode
 * `project.js` — .antstudio project save/open (dependency-free ZIP read/write), unsaved-change tracking
 
 Reference style files from sibling projects: `clipboard-style.css`, `spectrum-style.html`. The floating UI style (fixed position, `border-radius: 6px`, `box-shadow`, `var(--panel-bg)`) comes from the clipboard project's `.input-panel` pattern.
@@ -86,8 +86,7 @@ Fixed vertical button strip (top-left). Buttons:
 * **Model** — dropdown: AP formfactor selection (11 types)
 * **View** — dropdown: axis toggles, ground plane, plane visibility, trace images and AP model toggles, gain range sliders
 * **Open** — file picker for .antstudio projects or pattern CSVs (also supports drag-and-drop); `openFile()` in `project.js` detects ZIPs by signature
-* **Save** — downloads the .antstudio project
-* **Export CSV** — downloads the CSV export
+* **Save** (floppy disk) — dropdown "Save and Export": save as an .antstudio project, or export CSV
 * **Zoom In/Out**
 
 ### Right Pane

@@ -500,6 +500,25 @@ body {
     margin-right: 8px;
 }
 
+/* Action rows, styled like the menu's labels */
+.dropdown-menu .menu-item {
+    display: block;
+    width: 100%;
+    padding: 6px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.dropdown-menu .menu-item:hover {
+    background-color: var(--foreground);
+}
+
 .antenna-name-input {
     width: 100%;
     box-sizing: border-box;
@@ -753,11 +772,16 @@ body {
 /* Viewcube (viewcube.js), above everything else */
 #viewcube {
     position: fixed;
-    left: calc(2px + env(safe-area-inset-left));
+    right: calc(2px + env(safe-area-inset-right));
     bottom: calc(2px + env(safe-area-inset-bottom));
     width: 120px;
     height: 120px;
     z-index: 1000;
+}
+
+/* The corner of the canvas, not of the window, while a pane is open */
+body:has(.right-pane.visible) #viewcube {
+    right: calc(var(--pane-width) + 2px);
 }
 
 /* Trace mode (tracer.js). The canvas is shared with the 3D view; the tracer's

@@ -663,23 +663,29 @@
                 style="display: none"
             />
 
-            <!-- Save project -->
-            <button
-                class="button"
-                id="save-project-btn"
-                title="Save project (.antstudio), including traced images"
-            >
-                <i class="bx bx-save"></i>
-            </button>
-
-            <!-- Export CSV -->
-            <button
-                class="button"
-                id="export-btn"
-                title="Export antenna patterns as CSV"
-            >
-                <i class="bx bx-arrow-out-up-square-half"></i>
-            </button>
+            <!-- Save and Export -->
+            <div class="dropdown-button">
+                <button class="button" id="save-btn" title="Save and Export">
+                    <i class="bx bx-save"></i>
+                </button>
+                <div class="dropdown-menu" id="save-menu">
+                    <h4>Save and Export</h4>
+                    <button
+                        class="menu-item"
+                        id="save-project-btn"
+                        title="Save project (.antstudio), including traced images"
+                    >
+                        Save as Antenna Studio file...
+                    </button>
+                    <button
+                        class="menu-item"
+                        id="export-btn"
+                        title="Export antenna patterns as CSV"
+                    >
+                        Export .CSV file...
+                    </button>
+                </div>
+            </div>
 
             <!-- Zoom In -->
             <button class="button" id="zoom-in-btn" title="Zoom In">
