@@ -11,7 +11,7 @@ Pure vanilla HTML, CSS, and JavaScript — no frameworks or build tools. Six fil
 * `styles.css` — all styling
 * `app.js` — all studio logic (~3000 lines)
 * `tracer.js` — the pattern tracer, trace mode of the studio canvas (see below), self-contained in an IIFE
-* `viewcube.js` — the viewcube (lower left, above all other UI): turns with the orbit camera, click a face to view from that side, drag to orbit (1.5x the main canvas's drag speed). Face names are in user coordinates (Front = −X, Right = −Y, Top = +Z). World X/Y/Z are drawn along three of its edges. Hidden in trace mode
+* `viewcube.js` — the viewcube (lower left, above all other UI): turns with the orbit camera, click a face to view from that side, drag to orbit (1.5x the main canvas's drag speed). Face names are in user coordinates (Front = −X, Right = −Y, Top = +Z). World X/Y/Z are drawn along three of its edges. Keys 1–6 go to Top, Bottom, Left, Right, Front, Back; H or 0 turns to the home view (isometric from −X, −Y, +Z); while looking straight at a face, Q/E turn the picture 90° (`view3D.screenRoll`, kept while orbiting; reset by H, face clicks and number keys). Hidden in trace mode
 * `project.js` — .antstudio project save/open (dependency-free ZIP read/write), unsaved-change tracking
 
 Reference style files from sibling projects: `clipboard-style.css`, `spectrum-style.html`. The floating UI style (fixed position, `border-radius: 6px`, `box-shadow`, `var(--panel-bg)`) comes from the clipboard project's `.input-panel` pattern.
@@ -110,13 +110,13 @@ Each plane's Trace button puts the studio canvas into trace mode (`tracer.js`, m
 ## Project Format (.antstudio)
 
 The main save format. A ZIP archive containing:
-* `project.json` — authoritative state: `format: "antenna-studio-project"`, `version`, `name`, `apModel`, `antennaOrientation`, `worldOrientation`, `view` (camera, axis/label toggles, display rotations, ground plane), `activeRadioIndex`, and `radios` (with elements, patterns, images and traces). In the file, each image layer's `imageBlob` is replaced by `image` (its path in the archive) and `imageSize`
+* `project.json` — authoritative state: `format: "antenna-studio-project"`, `version`, `name`, `apModel`, `antennaOrientation`, `worldOrientation`, `view` (axis/label toggles, display rotations, ground plane), `activeRadioIndex`, and `radios` (with elements, patterns, images and traces). In the file, each image layer's `imageBlob` is replaced by `image` (its path in the archive) and `imageSize`
 * `patterns.csv` — the CSV export below, for use without the app; ignored on open
 * `images/<radio>-<element>-<plane>-<name>` — each image layer's original image bytes, stored uncompressed
 
 Opening reads and validates everything before replacing state, so a bad file leaves the current project untouched. An image layer whose image is missing from the archive is dropped (the trace is kept). Missing fields fall back to defaults; a newer `version` than `PROJECT_VERSION` is refused. Bump `PROJECT_VERSION` when changing the meaning of existing fields.
 
-Unsaved changes are detected by comparing a serialized snapshot (minus camera angle/zoom) with the one taken at the last save/open; `beforeunload` warns, and opening a file asks first.
+Unsaved changes are detected by comparing a serialized snapshot with the one taken at the last save/open; `beforeunload` warns, and opening a file asks first.
 
 ## CSV Export/Import Format
 

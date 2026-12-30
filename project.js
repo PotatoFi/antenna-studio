@@ -180,11 +180,9 @@ async function readZip(bytes) {
 
 // --- Project state ---
 
-// view3D fields that belong in a project. Drag state and zoom limits don't.
+// view3D fields that belong in a project. The camera (angle and zoom) and drag
+// state don't.
 const PROJECT_VIEW_KEYS = [
-  "rotationX",
-  "rotationY",
-  "zoom",
   "showWorldAxes",
   "showAntennaAxes",
   "showPhiLabels",
@@ -469,17 +467,12 @@ async function openFile(file) {
 // --- Unsaved changes ---
 //
 // Rather than flagging every edit, compare the serialized project against a
-// snapshot taken at the last save/open. Camera angle and zoom are left out:
-// looking around isn't an edit.
+// snapshot taken at the last save/open.
 
 let cleanSnapshot = null;
 
 function projectSnapshot() {
-  const { project } = serializeProject();
-  delete project.view.rotationX;
-  delete project.view.rotationY;
-  delete project.view.zoom;
-  return JSON.stringify(project);
+  return JSON.stringify(serializeProject().project);
 }
 
 function markProjectClean() {

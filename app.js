@@ -583,8 +583,10 @@ const antennaOrientation = {
 
 // 3D view state
 const view3D = {
-  rotationX: -30,
-  rotationY: 45,
+  // Starts at the home view (the viewcube's H): isometric from -X, -Y, +Z
+  rotationX: (-Math.atan(Math.SQRT1_2) * 180) / Math.PI,
+  rotationY: -135,
+  screenRoll: 0, // Camera turn about the view axis (degrees clockwise)
   zoom: 1.0,
   minZoom: 0.25,
   maxZoom: 4.0,
@@ -1041,24 +1043,6 @@ function initializeEventListeners() {
       } else if (activePane) {
         closeAllPanes();
       }
-    }
-
-    // Camera orientation hotkeys
-    if (e.key === "1") {
-      // View along X axis (looking at YZ plane)
-      view3D.rotationX = 0;
-      view3D.rotationY = 90;
-      redraw3D();
-    } else if (e.key === "2") {
-      // View along Y axis (looking down at XZ plane)
-      view3D.rotationX = -90;
-      view3D.rotationY = 0;
-      redraw3D();
-    } else if (e.key === "3") {
-      // View along Z axis (looking at XY plane)
-      view3D.rotationX = 0;
-      view3D.rotationY = 0;
-      redraw3D();
     }
   });
 
@@ -2763,8 +2747,13 @@ function getOrbitCamera(width, height) {
     // Rotate around X axis (vertical tilt)
     const y2 = y1 * Math.cos(camRotX) - z * Math.sin(camRotX);
     const z2 = y1 * Math.sin(camRotX) + z * Math.cos(camRotX);
-    // Z maps to screen up; y2 is depth
-    return [x1, -z2, y2];
+    // Z maps to screen up; y2 is depth. Then turn the picture by screenRoll.
+    const roll = (view3D.screenRoll * Math.PI) / 180;
+    return [
+      x1 * Math.cos(roll) + z2 * Math.sin(roll),
+      x1 * Math.sin(roll) - z2 * Math.cos(roll),
+      y2,
+    ];
   });
   const antenna = matrixFromLinear((x, y, z) => {
     const w = antennaToWorld(x, y, z);
@@ -3393,16 +3382,22 @@ function drag3D(e) {
     setZoom(view3D.zoom * zoomFactor);
   } else {
     // Normal drag: rotate
-    view3D.rotationY -= deltaX * 0.5;
-    view3D.rotationX -= deltaY * 0.5;
-
-    // Clamp X rotation
-    view3D.rotationX = Math.max(-90, Math.min(90, view3D.rotationX));
-    redraw3D();
+    orbitBy(deltaX, deltaY, 0.5);
   }
 
   view3D.lastMouseX = e.clientX;
   view3D.lastMouseY = e.clientY;
+}
+
+// Orbit by a screen drag of (dx, dy) pixels, at `speed` degrees per pixel. The
+// drag is unrolled first, so it feels the same however the view is turned.
+function orbitBy(dx, dy, speed) {
+  const roll = (view3D.screenRoll * Math.PI) / 180;
+  view3D.rotationY -= (dx * Math.cos(roll) + dy * Math.sin(roll)) * speed;
+  view3D.rotationX -= (dy * Math.cos(roll) - dx * Math.sin(roll)) * speed;
+  // Clamp X rotation
+  view3D.rotationX = Math.max(-90, Math.min(90, view3D.rotationX));
+  redraw3D();
 }
 
 function end3DDrag() {

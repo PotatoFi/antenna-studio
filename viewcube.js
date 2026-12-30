@@ -1,6 +1,7 @@
 // The viewcube: a small cube in the lower left that turns with the orbit
 // camera. Clicking a face looks at the scene from that side; dragging the cube
-// orbits.
+// orbits. Keys 1-6 go to a face and H or 0 to the home view; while looking straight at a face, Q and E
+// turn the whole picture a quarter turn.
 (() => {
   const SIZE = 120; // CSS pixels, matching #viewcube
   const HALF = 27; // half the cube's edge; leaves room for the axis letters
@@ -10,6 +11,8 @@
   const DRAG_THRESHOLD = 6; // pixels of movement before a click becomes a drag
 
   const TURN_MS = 400; // transition to a clicked face
+  // Isometric, with the camera toward -X, -Y and +Z
+  const HOME_VIEW = [(-Math.atan(Math.SQRT1_2) * 180) / Math.PI, -135];
 
   // In user coordinates (-X front, -Y right, Z up). `right` and `up` orient each
   // face's label as seen from outside; `view` is the camera that faces it.
@@ -22,6 +25,9 @@
     { label: "BOTTOM", normal: [0, 0, -1], right: [0, -1, 0], up: [-1, 0, 0], view: [90, 180] },
   ];
 
+  // Number keys 1-6 go to these faces; 0 goes home, like H
+  const FACE_KEYS = ["TOP", "BOTTOM", "LEFT", "RIGHT", "FRONT", "BACK"];
+
   const canvas = document.getElementById("viewcube");
   const ctx = canvas.getContext("2d");
   let worldMatrix = null;
@@ -30,6 +36,7 @@
   let press = null; // { x, y, dragging } while the pointer is down
   let pointer = null; // { offsetX, offsetY } while the pointer is over the canvas
   let turnFrame = null;
+  let turnTarget = null; // [rotationX, rotationY, screenRoll] while turning
 
   // `M` is the camera's world matrix: internal coordinates to view space
   // (right, down, depth toward viewer). Internal X and Y are swapped from
@@ -145,35 +152,73 @@
   function stopTurn() {
     cancelAnimationFrame(turnFrame);
     turnFrame = null;
+    turnTarget = null;
   }
 
-  // Ease the orbit camera to a face, turning the short way around. Gives up if
+  // Ease the orbit camera to a view, turning the short way around. Gives up if
   // anything else moves the camera meanwhile (canvas drag, view hotkeys).
-  function turnTo([targetX, targetY]) {
+  function turnTo([targetX, targetY], targetRoll = 0) {
     stopTurn();
+    turnTarget = [targetX, targetY, targetRoll];
+    const shortWay = (degrees) => (((degrees % 360) + 540) % 360) - 180;
     const startX = view3D.rotationX;
     const startY = view3D.rotationY;
+    const startRoll = view3D.screenRoll;
     const deltaX = targetX - startX;
-    const deltaY = ((((targetY - startY) % 360) + 540) % 360) - 180;
-    let lastX = startX;
-    let lastY = startY;
+    const deltaY = shortWay(targetY - startY);
+    const deltaRoll = shortWay(targetRoll - startRoll);
+    let last = [startX, startY, startRoll];
     const startTime = performance.now();
     const step = (now) => {
-      if (view3D.rotationX !== lastX || view3D.rotationY !== lastY) {
-        turnFrame = null;
+      if (
+        view3D.rotationX !== last[0] ||
+        view3D.rotationY !== last[1] ||
+        view3D.screenRoll !== last[2]
+      ) {
+        turnFrame = turnTarget = null;
         return;
       }
       const t = Math.min(1, Math.max(0, (now - startTime) / TURN_MS));
       const k = easeInOutCubic(t);
-      view3D.rotationX = lastX = t < 1 ? startX + deltaX * k : targetX;
-      view3D.rotationY = lastY = t < 1 ? startY + deltaY * k : targetY;
+      last =
+        t < 1
+          ? [startX + deltaX * k, startY + deltaY * k, startRoll + deltaRoll * k]
+          : [targetX, targetY, targetRoll];
+      [view3D.rotationX, view3D.rotationY, view3D.screenRoll] = last;
       redraw3D();
-      turnFrame = t < 1 ? requestAnimationFrame(step) : null;
+      if (t < 1) turnFrame = requestAnimationFrame(step);
+      else turnFrame = turnTarget = null;
       // The cube turned under a resting pointer
       if (pointer && !press) setHovered(faceAt(pointer));
     };
     turnFrame = requestAnimationFrame(step);
   }
+
+  // Looking straight at a face (or on the way to one)
+  function isFaceView([x, y]) {
+    const quarter = (a) => Math.abs(a / 90 - Math.round(a / 90)) < 1e-6;
+    return quarter(x) && quarter(y);
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (traceMode.dataKey || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+    const key = e.key.toLowerCase();
+    if (key === "h" || key === "0") {
+      turnTo(HOME_VIEW);
+    } else if (FACE_KEYS[key - 1]) {
+      turnTo(FACES.find((face) => face.label === FACE_KEYS[key - 1]).view);
+    } else if (key === "q" || key === "e") {
+      // Where the camera is heading, so quick presses add up
+      const [x, y, roll] = turnTarget || [
+        view3D.rotationX,
+        view3D.rotationY,
+        view3D.screenRoll,
+      ];
+      if (!isFaceView([x, y])) return;
+      turnTo([x, y], roll + (key === "e" ? 90 : -90));
+    }
+  });
 
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -203,9 +248,7 @@
     }
     press.x = e.clientX;
     press.y = e.clientY;
-    view3D.rotationY -= dx * DRAG_SPEED;
-    view3D.rotationX = Math.max(-90, Math.min(90, view3D.rotationX - dy * DRAG_SPEED));
-    redraw3D();
+    orbitBy(dx, dy, DRAG_SPEED);
   });
 
   canvas.addEventListener("pointerup", (e) => {
