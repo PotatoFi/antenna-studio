@@ -647,22 +647,6 @@ function calculateBeamwidth(points) {
   return Math.min(360, right + left);
 }
 
-function logBeamwidths() {
-  const radio = getActiveRadio();
-  const element = getAntennaData();
-  const planes = [
-    ["Azimuth (XY)", "azimuth"],
-    ["Elevation (XZ)", "elevationXZ"],
-    ["Elevation (YZ)", "elevationYZ"],
-  ];
-  console.group(`Beamwidth (-3 dB): ${radio.name || "radio"} / ${element.name || "element"}`);
-  for (const [label, key] of planes) {
-    const bw = calculateBeamwidth(element[key]);
-    console.log(`${label}: ${bw === null ? "no data" : bw.toFixed(1) + "°"}`);
-  }
-  console.groupEnd();
-}
-
 // Radio tab management
 function switchToRadio(index) {
   if (index < 0 || index >= radios.length) return;
@@ -671,7 +655,6 @@ function switchToRadio(index) {
   renderElementTabs();
   syncUIToActiveRadio();
   redrawAll();
-  logBeamwidths();
 }
 
 function syncUIToActiveRadio() {
@@ -804,7 +787,6 @@ function switchToElement(index) {
   renderElementTabs();
   resetReorientControls();
   redrawAll();
-  logBeamwidths();
 }
 
 function addElement(name) {
@@ -925,6 +907,17 @@ function initializeEventListeners() {
   document.getElementById("edit-btn").addEventListener("click", () => {
     closeAllDropdowns();
     togglePane("edit-pane", "edit-btn");
+  });
+
+  document.getElementById("info-btn").addEventListener("click", () => {
+    closeAllDropdowns();
+    togglePane("info-pane", "info-btn");
+  });
+
+  // The copy buttons are re-rendered with the pane, so listen on the container
+  document.getElementById("info-content").addEventListener("click", (e) => {
+    const btn = e.target.closest(".info-copy");
+    if (btn) copyAntennaInfo(btn);
   });
 
   document.getElementById("view-btn").addEventListener("click", (e) => {
@@ -1351,6 +1344,8 @@ function togglePane(paneId, btnId) {
 
     resizeCanvas3D();
 
+    if (paneId === "info-pane") updateInfoPane();
+
     // If opening edit pane, redraw polar charts
     if (paneId === "edit-pane") {
       redrawPolarCharts();
@@ -1550,26 +1545,15 @@ function gainAtAngle(data, angle) {
 // agree. Each entry: [label, planeA, angleA, planeB, angleB] (angles per
 // PLANE_BASES parameterization).
 const PLANE_INTERSECTIONS = [
-  ["+X", "azimuth", 0, "elevationXZ", 90],
-  ["-X", "azimuth", 180, "elevationXZ", 270],
-  ["+Y", "azimuth", 90, "elevationYZ", 90],
-  ["-Y", "azimuth", 270, "elevationYZ", 270],
-  ["+Z", "elevationXZ", 0, "elevationYZ", 0],
-  ["-Z", "elevationXZ", 180, "elevationYZ", 180],
+  ["X+", "azimuth", 0, "elevationXZ", 90],
+  ["X-", "azimuth", 180, "elevationXZ", 270],
+  ["Y+", "azimuth", 90, "elevationYZ", 90],
+  ["Y-", "azimuth", 270, "elevationYZ", 270],
+  ["Z+", "elevationXZ", 0, "elevationYZ", 0],
+  ["Z-", "elevationXZ", 180, "elevationYZ", 180],
 ];
 
-const PLANE_SHORT_NAMES = { azimuth: "Az", elevationXZ: "XZ", elevationYZ: "YZ" };
-
-// Debug aid: print the gain mismatch at each plane intersection for the active
-// element, so rotate/mirror/swap/reorient combos can be compared. Lower total
-// is a better fit.
-function logPlaneDeltas(action) {
-  const { rows, total } = computePlaneDeltas(getAntennaData());
-  if (rows.length === 0) return;
-  console.log(
-    `[Plane deltas] ${action}\n  ${rows.join("\n  ")}\n  Total |Δ| = ${total.toFixed(2)} dB`
-  );
-}
+const PLANE_SHORT_NAMES = { azimuth: "XY", elevationXZ: "XZ", elevationYZ: "YZ" };
 
 // Intersection mismatches for any object holding the three plane arrays.
 // `count` is how many intersections had data on both sides.
@@ -1582,10 +1566,7 @@ function computePlaneDeltas(planes) {
     if (gA === null || gB === null) continue;
     const delta = gA - gB;
     total += Math.abs(delta);
-    rows.push(
-      `${label.padEnd(3)} ${PLANE_SHORT_NAMES[keyA]}@${angA}°=${gA.toFixed(2)}  ` +
-        `${PLANE_SHORT_NAMES[keyB]}@${angB}°=${gB.toFixed(2)}  Δ=${delta.toFixed(2)} dB`
-    );
+    rows.push({ label, keyA, angA, gainA: gA, keyB, angB, gainB: gB, delta });
   }
   return { rows, total, count: rows.length };
 }
@@ -1697,7 +1678,6 @@ function autoAlignPlanes() {
     `[Auto-align] Tried ${tried} combos. Total |Δ| ${before.toFixed(2)} → ${best.total.toFixed(2)} dB\n  ` +
       steps.join("\n  ")
   );
-  logPlaneDeltas("Auto-align result");
 }
 
 // Rotate a pattern by 90 degrees
@@ -1712,7 +1692,6 @@ function rotatePattern(plane, direction, degrees = 90) {
   transformTraceLayers(ad, dataKey, 1, rotationAmount);
 
   redrawAll();
-  logPlaneDeltas(`Rotate ${PLANE_SHORT_NAMES[dataKey]} ${rotationAmount > 0 ? "+" : ""}${rotationAmount}°`);
 }
 
 // Flip a pattern around an axis (mirror it)
@@ -1730,7 +1709,6 @@ function flipPattern(plane, axis) {
   ad[dataKey] = remapAngles(data, -1, offset);
   transformTraceLayers(ad, dataKey, -1, offset);
   redrawAll();
-  logPlaneDeltas(`Mirror ${PLANE_SHORT_NAMES[dataKey]} (${axis} axis)`);
 }
 
 // Swap two patterns between planes
@@ -1764,7 +1742,6 @@ function swapPatterns(plane1, plane2) {
 
   // Redraw
   redrawAll();
-  logPlaneDeltas(`Swap ${PLANE_SHORT_NAMES[dataKey1]} <-> ${PLANE_SHORT_NAMES[dataKey2]}`);
 }
 
 // Delete a pattern from a plane
@@ -1890,7 +1867,6 @@ function reorientPatterns(fromKey, toKey, allRadios) {
     if (checkbox) checkbox.checked = pv[key];
   }
   redrawAll();
-  logPlaneDeltas(`Reorient ${fromKey} -> ${toKey}`);
 }
 
 // Reorient one element in place. `pv` is its radio's planeVisibility.
@@ -2052,7 +2028,94 @@ async function loadDefaultAntennaData() {
   }
 }
 
+// What the Antenna Information pane shows for the active element
+function getAntennaInfo() {
+  const ad = getAntennaData();
+  const beamwidths = [];
+  for (const [key, label] of [
+    ["azimuth", "Azimuth (XY)"],
+    ["elevationXZ", "Elevation (XZ)"],
+    ["elevationYZ", "Elevation (YZ)"],
+  ]) {
+    const bw = calculateBeamwidth(ad[key]);
+    if (bw !== null) beamwidths.push({ key, label, value: `${bw.toFixed(1)}°` });
+  }
+  return { beamwidths, ...computePlaneDeltas(ad) };
+}
+
+function updateInfoPane() {
+  const { beamwidths, rows, total } = getAntennaInfo();
+  const empty = '<p class="info-empty">No data</p>';
+  const header = (title, section, hasData) =>
+    `<div class="info-header"><h4>${title}</h4>` +
+    (hasData
+      ? `<button class="info-copy" data-section="${section}" title="Copy ${title.toLowerCase()} to clipboard">` +
+        '<i class="bx bx-copy"></i></button><span class="info-copy-status">Copied to clipboard</span>'
+      : "") +
+    "</div>";
+
+  const beamwidthRows = beamwidths.map(
+    (b) =>
+      `<tr><td><span class="color-indicator ${dataKeyToPlane(b.key)}"></span>${b.label}</td>` +
+      `<td>${b.value}</td></tr>`
+  );
+  const deltaRows = rows.map(
+    (r) =>
+      `<tr><td class="info-axis ${r.label[0].toLowerCase()}">${r.label}</td>` +
+      `<td>${PLANE_SHORT_NAMES[r.keyA]} ${r.gainA.toFixed(2)}</td>` +
+      `<td>${PLANE_SHORT_NAMES[r.keyB]} ${r.gainB.toFixed(2)}</td>` +
+      `<td>${r.delta.toFixed(2)} dB</td></tr>`
+  );
+
+  document.getElementById("info-content").innerHTML =
+    header("Beamwidth (at -3 dB)", "beamwidth", beamwidthRows.length) +
+    (beamwidthRows.length ? `<table class="info-grid">${beamwidthRows.join("")}</table>` : empty) +
+    header("Intersection Deltas", "deltas", deltaRows.length) +
+    (deltaRows.length
+      ? "<table class='info-grid'><thead><tr><th>Axis</th><th>Gain A (dBi)</th><th>Gain B (dBi)</th><th>Delta</th></tr></thead>" +
+        `<tbody>${deltaRows.join("")}</tbody>` +
+        `<tfoot><tr><td colspan="3">Total Delta</td><td>${total.toFixed(2)} dB</td></tr></tfoot></table>`
+      : empty);
+}
+
+// Copy one section, tab-separated so it pastes into a spreadsheet as columns
+function copyAntennaInfo(btn) {
+  const { beamwidths, rows, total } = getAntennaInfo();
+  let lines;
+  if (btn.dataset.section === "beamwidth") {
+    lines = beamwidths.map((b) => `${b.label}\t${b.value}`);
+  } else {
+    lines = ["Axis\tPlane A\tGain A (dBi)\tPlane B\tGain B (dBi)\tDelta (dB)"];
+    rows.forEach((r) =>
+      lines.push(
+        [
+          r.label,
+          PLANE_SHORT_NAMES[r.keyA],
+          r.gainA.toFixed(2),
+          PLANE_SHORT_NAMES[r.keyB],
+          r.gainB.toFixed(2),
+          r.delta.toFixed(2),
+        ].join("\t")
+      )
+    );
+    lines.push(`Total Delta (dB)\t${total.toFixed(2)}`);
+  }
+
+  navigator.clipboard.writeText(lines.join("\n")).then(
+    () => {
+      const status = btn.nextElementSibling;
+      status.style.display = "inline";
+      setTimeout(() => (status.style.display = "none"), 2000);
+    },
+    (err) => {
+      console.error("Could not copy text:", err);
+      alert("Failed to copy to clipboard.");
+    }
+  );
+}
+
 function redrawAll() {
+  updateInfoPane();
   redrawPolarCharts();
   redraw3D();
 }
