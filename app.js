@@ -2036,11 +2036,14 @@ function getAntennaInfo() {
     const bw = calculateBeamwidth(ad[key]);
     if (bw !== null) beamwidths.push({ key, label, value: `${bw.toFixed(1)}°` });
   }
-  return { beamwidths, ...computePlaneDeltas(ad) };
+  // Highest gain in any of the element's three planes
+  const gains = [...ad.azimuth, ...ad.elevationXZ, ...ad.elevationYZ].map((p) => p.gain);
+  const peakGain = gains.length ? `${Math.max(...gains).toFixed(2)} dBi` : null;
+  return { peakGain, beamwidths, ...computePlaneDeltas(ad) };
 }
 
 function updateInfoPane() {
-  const { beamwidths, rows, total } = getAntennaInfo();
+  const { peakGain, beamwidths, rows, total } = getAntennaInfo();
   const empty = '<p class="info-empty">No data</p>';
   const header = (title, section, hasData) =>
     `<div class="info-header"><h4>${title}</h4>` +
@@ -2064,6 +2067,8 @@ function updateInfoPane() {
   );
 
   document.getElementById("info-content").innerHTML =
+    header("Peak Gain", "peak", peakGain) +
+    (peakGain ? `<table class="info-grid"><tr><td>${peakGain}</td></tr></table>` : empty) +
     header("Beamwidth (at -3 dB)", "beamwidth", beamwidthRows.length) +
     (beamwidthRows.length ? `<table class="info-grid">${beamwidthRows.join("")}</table>` : empty) +
     header("Intersection Deltas", "deltas", deltaRows.length) +
@@ -2076,9 +2081,11 @@ function updateInfoPane() {
 
 // Copy one section, tab-separated so it pastes into a spreadsheet as columns
 function copyAntennaInfo(btn) {
-  const { beamwidths, rows, total } = getAntennaInfo();
+  const { peakGain, beamwidths, rows, total } = getAntennaInfo();
   let lines;
-  if (btn.dataset.section === "beamwidth") {
+  if (btn.dataset.section === "peak") {
+    lines = [peakGain];
+  } else if (btn.dataset.section === "beamwidth") {
     lines = beamwidths.map((b) => `${b.label}\t${b.value}`);
   } else {
     lines = ["Axis\tPlane A\tGain A (dBi)\tPlane B\tGain B (dBi)\tDelta (dB)"];
