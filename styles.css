@@ -750,9 +750,20 @@ body {
     pointer-events: none;
 }
 
+/* Viewcube (viewcube.js), above everything else */
+#viewcube {
+    position: fixed;
+    left: calc(2px + env(safe-area-inset-left));
+    bottom: calc(2px + env(safe-area-inset-bottom));
+    width: 120px;
+    height: 120px;
+    z-index: 1000;
+}
+
 /* Trace mode (tracer.js). The canvas is shared with the 3D view; the tracer's
    controls are #trace-pane in the right pane, and the studio's tools hide. */
 body.tracing .tool-menu,
+body.tracing #viewcube,
 body.tracing .radio-tab-bar {
     display: none;
 }
