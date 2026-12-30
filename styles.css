@@ -272,7 +272,8 @@ body {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-top: 6px;
+    margin-left: auto;
+    white-space: nowrap;
     font-size: 13px;
     color: var(--header);
     cursor: pointer;
@@ -282,8 +283,17 @@ body {
     margin: 0;
 }
 
-.auto-align-row {
-    margin-top: 8px;
+/* Reorient and Auto-align match the height of the Paste CSV row */
+.pattern-controls .toolbar-button,
+.reorient-row select,
+.reorient-row .toolbar-button {
+    height: 34px;
+}
+
+/* Equal dropdowns, narrow enough for the checkbox to share the row */
+.reorient-row select {
+    width: 64px;
+    padding: 4px 2px;
 }
 
 .pane-content > h3,
@@ -292,6 +302,100 @@ body {
     font-size: 16px;
     color: var(--text);
     font-weight: 700;
+}
+
+/* Antenna Information pane. Headers and text match the dropdown menus. */
+.info-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 12px 0 6px;
+}
+
+.info-header h4 {
+    color: var(--header);
+    font-weight: 700;
+    font-size: 12px;
+}
+
+/* Just the icon, in line with the header text */
+.info-copy {
+    display: inline-flex;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--header);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.info-copy:hover {
+    color: var(--button-bg);
+}
+
+.info-copy i {
+    pointer-events: none;
+}
+
+.info-copy-status {
+    display: none;
+    font-size: 12px;
+    color: var(--header);
+}
+
+#info-content table {
+    border-collapse: collapse;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.info-grid th,
+.info-grid td {
+    padding: 4px 10px;
+    border: 1px solid #bbb;
+    text-align: right;
+}
+
+.info-grid th {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--header);
+    background: var(--background);
+}
+
+.info-grid th:first-child,
+.info-grid td:first-child {
+    text-align: left;
+}
+
+/* Same axis colors as everywhere else */
+.info-axis {
+    font-weight: 700;
+}
+
+.info-axis.x {
+    color: #e04040;
+}
+
+.info-axis.y {
+    color: #40b040;
+}
+
+.info-axis.z {
+    color: #4080e0;
+}
+
+.info-grid tfoot td {
+    font-weight: 700;
+}
+
+#info-content .color-indicator {
+    margin-right: 8px;
+}
+
+.info-empty {
+    font-size: 14px;
+    color: var(--header);
 }
 
 /* Left Toolbar */
@@ -504,13 +608,11 @@ body {
     align-items: center;
 }
 
-/* Tighter than the default so all ten buttons fit the pane width */
+/* All ten buttons share the row equally */
 .pattern-controls .toolbar-button {
-    padding: 8px 10px;
-}
-
-.pattern-controls .paste-btn {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 0;
 }
 
 .rotate-controls {

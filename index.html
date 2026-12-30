@@ -58,18 +58,17 @@
                         >
                             Apply
                         </button>
+                        <label class="reorient-all">
+                            <input type="checkbox" id="reorient-all-radios" />
+                            All radios/elements
+                        </label>
                     </div>
-                    <label class="reorient-all">
-                        <input type="checkbox" id="reorient-all-radios" />
-                        Reorient all radios and elements
-                    </label>
 
                     <!-- Brute-force every swap/rotate/mirror combo of the three
                          planes and keep the one whose intersections agree best. -->
                     <div class="reorient-row auto-align-row">
-                        <span>Auto-align planes</span>
                         <button id="auto-align-planes" class="toolbar-button blue">
-                            Find Best Fit
+                            Auto-Align Planes
                         </button>
                     </div>
 
@@ -149,6 +148,14 @@
                     </div>
                 </div>
 
+                <div class="pane-content" id="info-pane">
+                    <div class="edit-pane-header">
+                        <h3>Antenna Information</h3>
+                        <div class="element-tab-bar"></div>
+                    </div>
+                    <div id="info-content"></div>
+                </div>
+
                 <!-- Trace mode (tracer.js): replaces the Edit pane while the
                      canvas traces a plane from an image. -->
                 <div class="pane-content" id="trace-pane">
@@ -188,7 +195,7 @@
                         >
                             <i class="bx bx-copy"></i>
                         </button>
-                        <span id="tracer-copy-status">Copied!</span>
+                        <span id="tracer-copy-status">Copied to clipboard</span>
                     </div>
 
                     <h4>Image</h4>
@@ -345,6 +352,11 @@
                 title="Add and edit antenna patterns"
             >
                 <i class="bx bx-edit"></i>
+            </button>
+
+            <!-- Information -->
+            <button class="button" id="info-btn" title="Antenna information">
+                <i class="bx bx-info-circle"></i>
             </button>
 
             <!-- Mounting Type -->
