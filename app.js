@@ -2910,7 +2910,7 @@ function redraw3D() {
     return;
   }
   let camera = getOrbitCamera(canvas.width, canvas.height);
-  drawViewCube(camera.world);
+  window.drawViewCube?.(camera.world); // viewcube.js loads after tracer.js
   if (p > 0) {
     camera = blendCameras(
       camera,
