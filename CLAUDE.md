@@ -6,11 +6,12 @@ Antenna Studio is a utility for inputting access point specifications and antenn
 
 ## Technical Details
 
-Pure vanilla HTML, CSS, and JavaScript — no frameworks or build tools. Five files, loaded in this order (they share globals as classic scripts):
+Pure vanilla HTML, CSS, and JavaScript — no frameworks or build tools. Six files, loaded in this order (they share globals as classic scripts):
 * `index.html` — DOM structure (toolbar, edit pane, trace pane, canvas, radio tab bar)
 * `styles.css` — all styling
 * `app.js` — all studio logic (~3000 lines)
 * `tracer.js` — the pattern tracer, trace mode of the studio canvas (see below), self-contained in an IIFE
+* `viewcube.js` — the viewcube (lower left, above all other UI): turns with the orbit camera, click a face to view from that side, drag to orbit (1.5x the main canvas's drag speed). Face names are in user coordinates (Front = −X, Right = −Y, Top = +Z). World X/Y/Z are drawn along three of its edges. Hidden in trace mode
 * `project.js` — .antstudio project save/open (dependency-free ZIP read/write), unsaved-change tracking
 
 Reference style files from sibling projects: `clipboard-style.css`, `spectrum-style.html`. The floating UI style (fixed position, `border-radius: 6px`, `box-shadow`, `var(--panel-bg)`) comes from the clipboard project's `.input-panel` pattern.

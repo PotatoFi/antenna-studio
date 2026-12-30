@@ -2902,6 +2902,7 @@ function redraw3D() {
     return;
   }
   let camera = getOrbitCamera(canvas.width, canvas.height);
+  drawViewCube(camera.world);
   if (p > 0) {
     camera = blendCameras(
       camera,
